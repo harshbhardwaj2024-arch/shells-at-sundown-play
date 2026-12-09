@@ -1,0 +1,38 @@
+name: Publish WebGL playtest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Restore the Unity game data
+        run: |
+          gzip -dc MapBosses.data.gz > site/Build/MapBosses.data
+          echo '5182b8cc65e92727257943a5d6ac2c83779d9a47f33313cea3424bc2fc381c52  site/Build/MapBosses.data' | sha256sum --check
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish
