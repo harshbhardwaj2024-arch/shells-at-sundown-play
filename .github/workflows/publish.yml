@@ -17,13 +17,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Restore the Unity game data
-        run: |
-          gzip -dc OfferCountdown.data.gz > site/Build/OfferCountdown.data
-          echo '9880e949195b9bc47d97c338b4d346877a14daa011edafdb83de05ff41367466  site/Build/OfferCountdown.data' | sha256sum --check
+      - name: Verify the Unity release files
+        run: sha256sum --check performance-site.sha256
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: performance-site
   deploy:
     needs: package
     runs-on: ubuntu-latest
