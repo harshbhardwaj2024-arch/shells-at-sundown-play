@@ -75,9 +75,9 @@
       const dpr = Number(new URLSearchParams(location.search).get("dpr"));
       const dprCap = Number.isFinite(dpr) && dpr > 0 ? Math.max(0.75, Math.min(dpr, 3)) : 1.5;
       const config = {
-        dataUrl: "Build/PlaytestFlow.data",
-        frameworkUrl: "Build/PlaytestFlow.framework.js",
-        codeUrl: "Build/PlaytestFlow.wasm",
+        dataUrl: "Build/OfferCountdown.data",
+        frameworkUrl: "Build/OfferCountdown.framework.js",
+        codeUrl: "Build/OfferCountdown.wasm",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "Shells at Sundown",
@@ -98,7 +98,7 @@
         }
       };
       const loader = document.createElement("script");
-      loader.src = "Build/PlaytestFlow.loader.js";
+      loader.src = "Build/OfferCountdown.loader.js";
       loader.onerror = () => fail("The game loader could not be downloaded. Check the connection and reload.");
       loader.onload = async () => {
         try {

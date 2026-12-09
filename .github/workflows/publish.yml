@@ -19,8 +19,8 @@ jobs:
           persist-credentials: false
       - name: Restore the Unity game data
         run: |
-          gzip -dc PlaytestFlow.data.gz > site/Build/PlaytestFlow.data
-          echo '30f3421af53e0177a402e8938610dcfbe2e5857a659aa1a3ca9643ba704ec500  site/Build/PlaytestFlow.data' | sha256sum --check
+          gzip -dc OfferCountdown.data.gz > site/Build/OfferCountdown.data
+          echo '9880e949195b9bc47d97c338b4d346877a14daa011edafdb83de05ff41367466  site/Build/OfferCountdown.data' | sha256sum --check
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
