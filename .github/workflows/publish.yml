@@ -19,8 +19,8 @@ jobs:
           persist-credentials: false
       - name: Restore the Unity game data
         run: |
-          gzip -dc MapBosses.data.gz > site/Build/MapBosses.data
-          echo '5182b8cc65e92727257943a5d6ac2c83779d9a47f33313cea3424bc2fc381c52  site/Build/MapBosses.data' | sha256sum --check
+          gzip -dc PlaytestFlow.data.gz > site/Build/PlaytestFlow.data
+          echo '30f3421af53e0177a402e8938610dcfbe2e5857a659aa1a3ca9643ba704ec500  site/Build/PlaytestFlow.data' | sha256sum --check
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
