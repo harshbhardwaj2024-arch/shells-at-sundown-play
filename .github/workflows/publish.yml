@@ -18,10 +18,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the Unity release files
-        run: sha256sum --check captain-hardtack-site.sha256
+        run: sha256sum --check final-draw-site.sha256
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: captain-hardtack-site
+          path: final-draw-site
   deploy:
     needs: package
     runs-on: ubuntu-latest
