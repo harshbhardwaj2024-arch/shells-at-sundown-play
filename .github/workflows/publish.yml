@@ -18,10 +18,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the Unity release files
-        run: sha256sum --check final-draw-site.sha256
+        run: sha256sum --check frontier-town-site.sha256
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: final-draw-site
+          path: frontier-town-site
   deploy:
     needs: package
     runs-on: ubuntu-latest
