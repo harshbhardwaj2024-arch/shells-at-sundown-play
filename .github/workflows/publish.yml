@@ -18,10 +18,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the Unity release files
-        run: sha256sum --check combat-polish-site.sha256
+        run: sha256sum --check combat-feel-release-site.sha256
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: combat-polish-site
+          path: combat-feel-release-site
   deploy:
     needs: package
     runs-on: ubuntu-latest
