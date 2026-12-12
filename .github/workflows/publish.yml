@@ -18,10 +18,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the Unity release files
-        run: sha256sum --check frontier-town-site.sha256
+        run: sha256sum --check animated-characters-site.sha256
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: frontier-town-site
+          path: animated-characters-site
   deploy:
     needs: package
     runs-on: ubuntu-latest
