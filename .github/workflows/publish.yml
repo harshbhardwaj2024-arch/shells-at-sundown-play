@@ -18,10 +18,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the Unity release files
-        run: sha256sum --check animated-characters-site.sha256
+        run: sha256sum --check combat-polish-site.sha256
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: animated-characters-site
+          path: combat-polish-site
   deploy:
     needs: package
     runs-on: ubuntu-latest
