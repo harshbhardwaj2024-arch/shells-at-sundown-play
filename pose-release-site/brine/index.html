@@ -123,9 +123,9 @@
         return;
       }
       const config = {
-        dataUrl: "Build/WebGL.data.unityweb",
-        frameworkUrl: "Build/WebGL.framework.js.unityweb",
-        codeUrl: "Build/WebGL.wasm.unityweb",
+        dataUrl: "Build/SundownBossAI-20261220-Web.data.unityweb",
+        frameworkUrl: "Build/SundownBossAI-20261220-Web.framework.js.unityweb",
+        codeUrl: "Build/SundownBossAI-20261220-Web.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "Shells at Sundown",
@@ -146,7 +146,7 @@
         }
       };
       const loader = document.createElement("script");
-      loader.src = "Build/WebGL.loader.js";
+      loader.src = "Build/SundownBossAI-20261220-Web.loader.js";
       loader.onerror = () => fail("The game loader could not be downloaded. Check the connection and reload.");
       loader.onload = async () => {
         try {
