@@ -1,0 +1,36 @@
+{
+  "edition": "thryl-endless",
+  "slug": "shells-at-sundown-endless",
+  "name": "Last Stand at Desert Fort",
+  "modeSupport": ["single"],
+  "orientation": "landscape",
+  "buildChannel": "production",
+  "releaseProfile": "endless-guest",
+  "backend": { "apiBaseUrl": "" },
+  "integration": {
+    "mode": "local",
+    "allowNetwork": false,
+    "scorePolicy": "local-only",
+    "allowGameIdFallback": false
+  },
+  "leaderboard": {
+    "enabled": true,
+    "metric": "combat_points_total",
+    "aggregation": "sum",
+    "scoreSubmitPath": "/in-game-score/points",
+    "topScorersPath": "/in-game-score/top-scorers"
+  },
+  "rewardedAds": {
+    "enabled": false,
+    "effectApproved": false,
+    "timeoutMs": 120000,
+    "adUnitIds": { "android": "", "ios": "" },
+    "approvedBoosterNames": [],
+    "analyticsNames": {}
+  },
+  "licenseControl": {
+    "enabled": false,
+    "development": false,
+    "gameVersion": "1.0.0"
+  }
+}
