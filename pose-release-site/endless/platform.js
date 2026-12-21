@@ -27,6 +27,7 @@
     const storage=options.storage||(env.ThrylStorage?env.ThrylStorage.create(env.indexedDB):null);
     let config=null,initPromise=null,pending=null,leaderboardPending=null,sequence=0,rewardEpoch=0,disposed=false,licenseAllowed=false;
     const scoreAttempts=new Set(),listeners=[];
+    let combatTotal=0,scoreQueue=Promise.resolve();
     const emit=options.emit||(()=>{});
     try{env.history.replaceState(null,'',launch.scrubbedUrl);}catch(e){}
     function listen(target,name,fn){if(target&&target.addEventListener){target.addEventListener(name,fn);listeners.push(()=>target.removeEventListener(name,fn));}}
@@ -49,12 +50,12 @@
     function scoringConfigured(){return networkConfigured()&&validAuth()&&
       config.integration.scorePolicy===(endless()?'approved-points-total':'approved-playtime-total')&&
       config.leaderboard?.metric===(endless()?'combat_points_total':'playtime_minutes')&&
-      (!endless()||config.leaderboard?.aggregation==='sum');}
+      (!endless()||config.leaderboard?.aggregation==='cumulative');}
     function approvedScoring(){return licenseAllowed&&scoringConfigured();}
     function leaderboardAvailable(){
       const board=config&&config.leaderboard;
       return !!(live()&&validAuth()&&board&&board.enabled===true&&board.metric===(endless()?'combat_points_total':'playtime_minutes')&&
-        (!endless()||board.aggregation==='sum')&&
+        (!endless()||board.aggregation==='cumulative')&&
         (board.topScorersPath===undefined||board.topScorersPath==='/in-game-score/top-scorers')&&
         !(env.navigator&&env.navigator.onLine===false));
     }
@@ -71,7 +72,7 @@
     }
     function rewardAvailable(){
       const a=config&&config.rewardedAds;
-      return !!(live()&&a&&a.enabled===true&&a.adUnitIds&&a.adUnitIds.android&&a.adUnitIds.ios&&
+      return !!(live()&&(!endless()||validAuth()&&reportingGameId()!==null)&&a&&a.enabled===true&&a.adUnitIds&&a.adUnitIds.android&&a.adUnitIds.ios&&
         approvedRewardNames().length>0&&
         env.ReactNativeWebView&&typeof env.ReactNativeWebView.postMessage==='function');
     }
@@ -81,7 +82,7 @@
         highestScore:Math.max(launch.previousHigh,launch.gameHigh),timerMinutes:launch.timerMinutes,
         onlineScoring:scoringConfigured(),leaderboardAvailable:leaderboardAvailable(),rewardAvailable:rewardAvailable(),qaRewardPreview:false,
         mockRewardAvailable:false,testMode:false,
-        rewardNames:rewardAvailable()||endless()&&networkConfigured()?approvedRewardNames():[],rewardTimeoutSeconds:rewardTimeout()/1000,
+        rewardNames:rewardAvailable()||endless()&&networkConfigured()&&validAuth()&&reportingGameId()!==null?approvedRewardNames():[],rewardTimeoutSeconds:rewardTimeout()/1000,
         rewardName:a.boosterName||'',rewardMultiplier:rewardAvailable()?a.multiplier:1,rewardSeconds:rewardAvailable()?a.durationSeconds:0,
         message:launch.mode!=='single'?'Unsupported game mode':approvedScoring()?'Online scoring enabled':'Local play; online scoring disabled'};
     }
@@ -123,6 +124,18 @@
       // Receipt ID is deliberately NOT added: the supplied API has no such field.
       return post('/in-game-score/points',body);
     }
+    function accumulateCombatPoints(earned){
+      // Only the authenticated player's earned points belong on this board. A guest
+      // device total or a launch high-score display may belong to a different player.
+      const key=launch.playerId?storageProfileKey()+':points:v1:'+(launch.windowId??'all'):null;
+      if(key)try{
+        const saved=env.localStorage.getItem(key);
+        if(saved&&/^\d+$/.test(saved)&&Number(saved)<=1000000000)combatTotal=Math.max(combatTotal,Number(saved));
+      }catch{} // Restricted WebViews can still accumulate across runs in this session.
+      combatTotal=Math.min(1000000000,combatTotal+earned);
+      if(key)try{env.localStorage.setItem(key,String(combatTotal));}catch{}
+      return combatTotal;
+    }
     async function submitRunScore(receiptId,score){
       await init();
       if(!endless()||!approvedScoring())return {ok:false,status:'local-only'};
@@ -131,11 +144,14 @@
       if(scoreAttempts.has(receiptId))return {ok:false,status:'duplicate-blocked'};
       scoreAttempts.add(receiptId);
       if(scoreAttempts.size>256)scoreAttempts.delete(scoreAttempts.values().next().value);
-      const body={custom_game_id:String(launch.customId),points_ingame:score};
+      const body={custom_game_id:String(launch.customId),points_ingame:accumulateCombatPoints(score)};
       if(launch.windowPresent)body.leaderboard_window_id=launch.windowId;
-      // New combat points since the previous defeat, not a repeated run snapshot.
-      // The configured THRYL board must add these integer increments across runs.
-      return post('/in-game-score/points',body);
+      // A replace/max backend needs ordered cumulative snapshots. Unity supplies only
+      // points earned since the last defeat, including after a revive.
+      const epoch=licenseEpoch;
+      scoreQueue=scoreQueue.then(()=>disposed||epoch!==licenseEpoch
+        ?{ok:false,status:'cancelled'}:post('/in-game-score/points',body));
+      return scoreQueue;
     }
     function leaderboardEntries(body){
       const rows=Array.isArray(body)?body:body&&Array.isArray(body.scorers)?body.scorers:body&&Array.isArray(body.data)?body.data:null;
@@ -255,7 +271,8 @@
         default:throw new Error('Unknown platform operation');
       }
     }
-    function setLicenseAllowed(value){licenseAllowed=value===true;if(!licenseAllowed)cancelReward('license-blocked');}
+    let licenseEpoch=0;
+    function setLicenseAllowed(value){licenseAllowed=value===true;if(!licenseAllowed){++licenseEpoch;cancelReward('license-blocked');}}
     function dispose(){disposed=true;listeners.forEach(fn=>fn());cancelReward('disposed');}
     return {init,handle,submitScore,fetchLeaderboard,requestReward,dispose,setLicenseAllowed,getPublicSession:publicSession};
   }
