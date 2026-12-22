@@ -8,12 +8,14 @@
   const graphicsPreferenceKey = "sas.webGraphicsPreset";
   const presetDprCaps = [1.25, 1.5, 2];
   const defaultGraphicsPreset = 1;
-  const maxCanvasPixels = 8294400;
+  // Limit the canvas separately from URP's scene scale on large and high-DPI displays.
+  const presetPixelBudgets = [1920 * 1080, 2560 * 1440, 3840 * 2160];
   const requestedDpr = Number(parameters.get("dpr"));
   const explicitDprCap = Number.isFinite(requestedDpr) && requestedDpr > 0
     ? Math.max(0.75, Math.min(requestedDpr, 3)) : null;
   const activePointers = new Set();
   let graphicsPreset = readGraphicsPreset();
+  window.ShellsDevicePerformance?.setGraphicsPreset(graphicsPreset);
   let unityModule;
   let pixelRatioQuery;
   let subscriptions = [];
@@ -35,10 +37,13 @@
 
   function readGraphicsPreset() {
     switch (parameters.get("quality")?.toLowerCase()) {
+      case "potato":
       case "low":
       case "performance": return 0;
+      case "default":
       case "medium":
       case "balanced": return 1;
+      case "ultra":
       case "high": return 2;
     }
     try {
@@ -56,7 +61,7 @@
     const box = canvas.getBoundingClientRect();
     const width = Math.max(1, box.width);
     const height = Math.max(1, box.height);
-    const budgetDpr = Math.sqrt(maxCanvasPixels / (width * height));
+    const budgetDpr = Math.sqrt(presetPixelBudgets[graphicsPreset] / (width * height));
     return Math.min(nativeDpr, presetDprCaps[graphicsPreset],
       Math.floor(width * budgetDpr) / width, Math.floor(height * budgetDpr) / height);
   }
@@ -70,6 +75,7 @@
     if (!Number.isInteger(preset) || preset < 0 || preset >= presetDprCaps.length) return;
     if (module) unityModule = module;
     graphicsPreset = preset;
+    window.ShellsDevicePerformance?.setGraphicsPreset(preset);
     try {
       window.localStorage.setItem(graphicsPreferenceKey, String(preset));
     } catch {
@@ -242,6 +248,11 @@
     watchPixelRatio();
     listen(canvas, "contextmenu", event => event.preventDefault());
     listen(canvas, "pointerdown", event => {
+      // Unity can suppress native mouse focus. A click back into a visible
+      // iframe arrives before window.focus, while interrupted is still true.
+      if (event.isTrusted && event.button === 0 && event.pointerType !== "touch" &&
+          !pageHidden && !document.hidden && (document.activeElement !== canvas || !document.hasFocus()))
+        canvas.focus({ preventScroll: true });
       activePointers.add(event.pointerId);
       if (event.isTrusted && canvas.setPointerCapture) {
         try {

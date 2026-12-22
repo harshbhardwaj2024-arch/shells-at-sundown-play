@@ -4,6 +4,7 @@
   const databaseName = "shells-at-sundown-playtest";
   const activeKey = "sas.telemetry.breadcrumb.active";
   const interruptedKey = "sas.telemetry.breadcrumb.interrupted";
+  const readOnly = document.documentElement?.dataset?.readOnlyDiagnostics === "true";
   let databasePromise;
   let loading;
   let loaded = false;
@@ -36,15 +37,59 @@
     return { ...stats, indexedDB: databaseState, queued: queued?.runId === runId };
   }
   const longTasks = [];
-  const observesLongTasks = window.PerformanceObserver?.supportedEntryTypes?.includes("longtask") === true;
-  if (observesLongTasks) {
-    new PerformanceObserver(list => {
-      for (const entry of list.getEntries()) {
-        longTasks.push({ elapsedMilliseconds: entry.startTime, durationMilliseconds: entry.duration, name: entry.name });
-        if (longTasks.length > 40) longTasks.shift();
-      }
-    }).observe({ type: "longtask", buffered: true });
+  const slowFrames = [];
+  const downloads = [];
+  const supports = type => window.PerformanceObserver?.supportedEntryTypes?.includes(type) === true;
+  // Only retain the duration and category of work. Never export URLs, query
+  // parameters, script source or data from third-party browser extensions.
+  function observe(type, collect) {
+    if (readOnly || !supports(type)) return;
+    try {
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) collect(entry);
+      }).observe({ type, buffered: true });
+    } catch { /* Some WebViews list unsupported entry types. */ }
   }
+  observe("long-animation-frame", frame => {
+    if (frame.duration < 65) return;
+    let scriptMs = 0;
+    for (const script of frame.scripts || []) scriptMs += script.duration;
+    if (slowFrames.length >= 24) slowFrames.shift();
+    slowFrames.push({ atMs: Math.round(frame.startTime), durationMs: Math.round(frame.duration),
+      blockingMs: Math.round(frame.blockingDuration), scriptMs: Math.round(scriptMs),
+      renderMs: frame.renderStart ? Math.round(frame.startTime + frame.duration - frame.renderStart) : null });
+  });
+  observe("resource", entry => {
+    const item = /\/(?:Build|StreamingAssets\/route)\/([\w.-]+\.(?:unityweb|bundle|loader\.js))(?:[?#]|$)/i.exec(entry.name);
+    if (!item) return;
+    if (downloads.length >= 20) downloads.splice(4, 1);
+    downloads.push({ asset: item[1].slice(0, 80), atMs: Math.round(entry.startTime),
+      durationMs: Math.round(entry.duration), bytesTransferred: entry.transferSize,
+      bytesEncoded: entry.encodedBodySize, httpStatus: entry.responseStatus ?? null });
+  });
+  function deviceSnapshot(runId, compact = false) {
+    try {
+      const meter = window.ShellsDevicePerformance;
+      if (!meter || readOnly) return;
+      meter.beginRun?.(runId);
+      const sample = meter.snapshot();
+      sample.playtestBuild = "four-level-fixes-20261222-1";
+      if (compact) {
+        // Keep synchronous crash breadcrumbs short. Preserve full timelines
+        // in the asynchronous checkpoint, and the latest values here.
+        for (const group of [sample.battery, sample.graphics, sample.network, sample.input])
+          if (group?.timeline) group.timeline = group.timeline.slice(-2);
+      }
+      sample.page = { observedAtMs: clock(), supportsLongFrames: supports("long-animation-frame"),
+        slowFrames: slowFrames.slice(compact ? -2 : 0), downloads: downloads.slice(compact ? -1 : 0) };
+      return sample;
+    } catch { return undefined; }
+  }
+  const observesLongTasks = window.PerformanceObserver?.supportedEntryTypes?.includes("longtask") === true;
+  observe("longtask", entry => {
+    longTasks.push({ elapsedMilliseconds: entry.startTime, durationMilliseconds: entry.duration, name: entry.name });
+    if (longTasks.length > 40) longTasks.shift();
+  });
 
   function readLocal(key) {
     try {
@@ -65,7 +110,7 @@
 
   let interrupted = readLocal(interruptedKey);
   const previous = readLocal(activeKey);
-  if (previous?.runId && !previous.ended) {
+  if (!readOnly && previous?.runId && !previous.ended) {
     interrupted = {
       ...previous,
       recovery: {
@@ -146,14 +191,14 @@
       if (!database) return;
       return new Promise(resolve => {
         try {
-          const transaction = database.transaction("reports", "readwrite");
+          const transaction = database.transaction("reports", readOnly ? "readonly" : "readwrite");
           const store = transaction.objectStore("reports");
           const latest = store.get("latest");
           const metadata = store.get("latestMetadata");
           const archive = store.get("interrupted");
           archive.onsuccess = () => {
             const lastRun = metadata.result || legacyMetadata(latest.result);
-            const shouldArchive = lastRun && !lastRun.ended &&
+            const shouldArchive = !readOnly && lastRun && !lastRun.ended &&
               !(previous?.runId === lastRun.runId && previous.ended);
             restore(store, latest.result, report => {
               if (!latestReport) savedReport = report;
@@ -228,7 +273,8 @@
             newChunks = count - start;
             for (let i = start; i < count; i++)
               store.put(report.chunks[i], ["chunk", runId, i]);
-            store.put(chunked ? { format: chunkFormat, runId, header: report.header, count } : report, "latest");
+            store.put(chunked ? { format: chunkFormat, runId, header: report.header, count,
+              devicePerformance: report.devicePerformance } : report, "latest");
             store.put({ runId, ended, count, archivedRunId }, "latestMetadata");
           } catch (error) {
             failure = error?.name;
@@ -255,7 +301,13 @@
   }
 
   function saveReport(report, runId, ended) {
-    if (!report) return;
+    if (!report || readOnly) return;
+    const devicePerformance = deviceSnapshot(runId);
+    if (devicePerformance) {
+      if (report.format === chunkFormat) report.devicePerformance = devicePerformance;
+      else if (typeof report === "string" && report.startsWith("{") && report.endsWith("}") && report.length > 2)
+        report = report.slice(0, -1) + ',"devicePerformance":' + JSON.stringify(devicePerformance) + "}";
+    }
     // Release the previous game's header and JS chunk index. Interrupted
     // recovery retains just the browser-managed Blob and its breadcrumb.
     savedReport = "";
@@ -266,6 +318,22 @@
     if (queued?.runId === runId) stats.coalesced++;
     queued = { report, runId, ended, stats, submitted: clock() };
     if (!writing) void flush();
+  }
+
+  // These immutable slices stay separate from the last exportable checkpoint
+  // until its matching header arrives. Never contaminate a retry or another run.
+  const sliceColumns = new Set(["events","route","samples","situations","inputSegments","hitches"]);
+  function stageRows(runId, column, batch) {
+    if (readOnly || !history || history.ended || history.runId !== runId ||
+        !sliceColumns.has(column) || !batch?.startsWith('{"rows":[') || !batch.endsWith(']}')) return false;
+    const rows = batch.slice(9, -2);
+    if (!rows || history.sliceCount >= 96) return false;
+    const blob = new Blob([rows]);
+    const parts = history.slices[column] ||= [];
+    if (parts.length) parts.push(",");
+    parts.push(blob);
+    history.sliceCount++;
+    return true;
   }
 
   // Keep the exact JSON bytes (including 64-bit counters). Closed rows are
@@ -279,17 +347,20 @@
     if (waves !== undefined) batches.waves = waves;
     if (visits !== undefined) batches.visits = visits;
     if (hitches !== undefined) batches.hitches = hitches;
+    if (history?.runId === runId && history.slices.hitches && hitches === undefined) return false;
     const chunk = {};
+    const pending = history?.runId === runId ? history.slices : null;
     for (const [key, batch] of Object.entries(batches)) {
       if (!header.includes('"' + key + '":[')) return false;
-      if (!batch) continue;
-      if (!batch.startsWith('{"rows":[') || !batch.endsWith(']}')) return false;
-      const rows = batch.slice('{"rows":['.length, -2);
-      if (rows) chunk[key] = new Blob([rows]);
+      if (batch && (!batch.startsWith('{"rows":[') || !batch.endsWith(']}'))) return false;
+      const rows = batch ? batch.slice('{"rows":['.length, -2) : "";
+      const parts = pending?.[key];
+      if (parts) chunk[key] = new Blob(rows ? [...parts, ",", rows] : parts);
+      else if (rows) chunk[key] = new Blob([rows]);
     }
     const chunks = history?.runId === runId ? history.chunks : [];
     if (Object.keys(chunk).length) chunks.push(chunk);
-    history = { runId, chunks, ended };
+    history = { runId, chunks, ended, slices: {}, sliceCount: 0 };
     saveReport({ format: chunkFormat, runId, header, chunks, count: chunks.length }, runId, ended);
     return true;
   }
@@ -316,7 +387,9 @@
       }
       if (hasRows && header[offset] !== "]") parts.push(",");
     }
-    parts.push(header.slice(start));
+    if (report.devicePerformance) {
+      parts.push(header.slice(start, -1), ',"devicePerformance":', JSON.stringify(report.devicePerformance), "}");
+    } else parts.push(header.slice(start));
     return new Blob(parts, { type: "application/json" });
   }
 
@@ -327,11 +400,13 @@
   }
 
   function saveBreadcrumb(json) {
+    if (readOnly) return;
     try {
       const crumb = JSON.parse(json);
       if (!crumb?.runId) return;
       const failure = current?.runId === crumb.runId ? current.failure : null;
-      current = { ...crumb, browser, longTasks: longTasks.slice(), storage: storageSnapshot(crumb.runId) };
+      current = { ...crumb, browser, longTasks: longTasks.slice(), storage: storageSnapshot(crumb.runId),
+        devicePerformance: deviceSnapshot(crumb.runId, true) };
       if (failure) current.failure = failure;
       writeLocal(activeKey, current);
     } catch {
@@ -349,6 +424,7 @@
       current.failure = browserFailure;
       current.storage = storageSnapshot(current.runId);
       current.longTasks = longTasks.slice();
+      current.devicePerformance = deviceSnapshot(current.runId, true) || current.devicePerformance;
       writeLocal(activeKey, current);
     }
   }
@@ -410,9 +486,32 @@
     return exportStatus;
   }
 
+  // Opened in a separate tab after a crash. Never reclassify an active run,
+  // start Unity, or attribute a stale checkpoint to a newly started game.
+  function savedSummary() {
+    const latestId = savedReport?.runId || legacyMetadata(savedReport)?.runId;
+    const archived = interruptedRunId || interrupted?.runId;
+    return { latest: !!(previous?.runId || savedReport), breadcrumb: previous || null,
+      interrupted: !!archived && archived !== (previous?.runId || latestId) };
+  }
+
+  function downloadSaved(archive, heat) {
+    if (!readOnly || !loaded) return 0;
+    const crumb = archive ? interrupted : previous;
+    const id = archive ? interruptedRunId : (savedReport?.runId || legacyMetadata(savedReport)?.runId);
+    let body = archive ? interruptedReport : (savedReport && checkpointBlob(savedReport));
+    if (crumb?.runId && crumb.runId !== id) body = null;
+    if (!body && !crumb) return 0;
+    const felt = ["cool", "warm", "hot", "very-hot"].includes(heat) ? heat : null;
+    return download(['{"schemaVersion":1,"kind":"saved-playtest","userReportedHeat":', JSON.stringify(felt),
+      ',"browserFailure":', JSON.stringify(crumb?.failure || null), ',"breadcrumb":', JSON.stringify(crumb || null),
+      ',"playtest":', body || "null", "}"], "diagnostics");
+  }
+
   window.ShellsRunTelemetry = {
+    savedSummary, downloadSaved,
     chunkedCheckpoints: true, readLatestReport,
-    prepare, saveReport, saveCheckpoint, saveBreadcrumb, recordFailure, exportReport,
+    prepare, saveReport, saveCheckpoint, stageRows, saveBreadcrumb, recordFailure, exportReport,
     exportStatus: () => exportStatus
   };
   void prepare();

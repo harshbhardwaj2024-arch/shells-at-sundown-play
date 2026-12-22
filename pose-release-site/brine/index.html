@@ -71,8 +71,9 @@
       </div>
     </section>
   </main>
-  <script src="TemplateData/foundation.js"></script>
-  <script src="TemplateData/run-diagnostics.js?v=forensics-2"></script>
+  <script src="TemplateData/device-performance.js?v=four-level-1"></script>
+  <script src="TemplateData/foundation.js?v=four-level-1"></script>
+  <script src="TemplateData/run-diagnostics.js?v=four-level-1"></script>
   <script>
     (() => {
       const canvas = document.getElementById("unity-canvas");
@@ -123,10 +124,12 @@
         return;
       }
       const config = {
-        dataUrl: "Build/SundownBossAI-20261220-Web.data.unityweb",
-        frameworkUrl: "Build/SundownBossAI-20261220-Web.framework.js.unityweb",
-        codeUrl: "Build/SundownBossAI-20261220-Web.wasm.unityweb",
+        dataUrl: "Build/Sundown-Four-Levels-20261222.data.unityweb",
+        frameworkUrl: "Build/Sundown-Four-Levels-20261222.framework.js.unityweb",
+        codeUrl: "Build/Sundown-Four-Levels-20261222.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
+        cacheControl: url => /\/route\/arena-\d+-[0-9a-f]{32}\.bundle$/i.test(url) ? "immutable" :
+          /\.(?:data(?:\.unityweb)?|bundle)$/i.test(url) ? "must-revalidate" : "no-store",
         companyName: "DefaultCompany",
         productName: "Shells at Sundown",
         productVersion: "0.1.0",
@@ -146,11 +149,11 @@
         }
       };
       const loader = document.createElement("script");
-      loader.src = "Build/SundownBossAI-20261220-Web.loader.js";
+      loader.src = "Build/Sundown-Four-Levels-20261222.loader.js";
       loader.onerror = () => fail("The game loader could not be downloaded. Check the connection and reload.");
       loader.onload = async () => {
         try {
-          await createUnityInstance(canvas, config, progress => {
+          const instance = await createUnityInstance(canvas, config, progress => {
             if (startup.dataset.state !== "loading") return;
             const measured = Number.isFinite(progress) && progress > 0 && progress < 1;
             if (measured) {
@@ -163,6 +166,7 @@
             const phase = progress >= 1 ? "Starting the game" : "Loading the game";
             if (status.textContent !== phase) status.textContent = phase;
           });
+          try { window.ShellsDevicePerformance?.bindGame(instance.Module); } catch { /* Optional telemetry. */ }
           if (startup.dataset.state === "loading") {
             startup.dataset.state = "ready";
             startup.hidden = true;
