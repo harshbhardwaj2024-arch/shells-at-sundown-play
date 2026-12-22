@@ -124,9 +124,9 @@
         return;
       }
       const config = {
-        dataUrl: "Build/Sundown-Four-Levels-20261222.data.unityweb",
-        frameworkUrl: "Build/Sundown-Four-Levels-20261222.framework.js.unityweb",
-        codeUrl: "Build/Sundown-Four-Levels-20261222.wasm.unityweb",
+        dataUrl: "Build/Sundown-Campaign-UI-20261222.data.unityweb",
+        frameworkUrl: "Build/Sundown-Campaign-UI-20261222.framework.js.unityweb",
+        codeUrl: "Build/Sundown-Campaign-UI-20261222.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         cacheControl: url => /\/route\/arena-\d+-[0-9a-f]{32}\.bundle$/i.test(url) ? "immutable" :
           /\.(?:data(?:\.unityweb)?|bundle)$/i.test(url) ? "must-revalidate" : "no-store",
@@ -149,7 +149,7 @@
         }
       };
       const loader = document.createElement("script");
-      loader.src = "Build/Sundown-Four-Levels-20261222.loader.js";
+      loader.src = "Build/Sundown-Campaign-UI-20261222.loader.js";
       loader.onerror = () => fail("The game loader could not be downloaded. Check the connection and reload.");
       loader.onload = async () => {
         try {
