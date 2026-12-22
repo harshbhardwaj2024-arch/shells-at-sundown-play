@@ -246,6 +246,11 @@
     watchPixelRatio();
     listen(canvas, "contextmenu", event => event.preventDefault());
     listen(canvas, "pointerdown", event => {
+      // Unity can suppress native mouse focus. A click back into a visible
+      // iframe arrives before window.focus, while interrupted is still true.
+      if (event.isTrusted && event.button === 0 && event.pointerType !== "touch" &&
+          !pageHidden && !document.hidden && (document.activeElement !== canvas || !document.hasFocus()))
+        canvas.focus({ preventScroll: true });
       activePointers.add(event.pointerId);
       if (event.isTrusted && canvas.setPointerCapture) {
         try {
