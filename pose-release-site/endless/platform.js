@@ -70,20 +70,23 @@
       // The original single-booster configuration remains valid without the new allowlist.
       return typeof a.boosterName==='string'&&a.boosterName&&Number.isFinite(a.multiplier)&&a.multiplier>1&&Number.isFinite(a.durationSeconds)&&a.durationSeconds>0?[a.boosterName]:[];
     }
-    function rewardAvailable(){
+    // Native playback only needs a licensed, configured placement and the app.
+    // Credentials and the reporting game ID are checked separately in finishReward.
+    function configuredRewardNames(){
       const a=config&&config.rewardedAds;
-      return !!(live()&&(!endless()||validAuth()&&reportingGameId()!==null)&&a&&a.enabled===true&&a.adUnitIds&&a.adUnitIds.android&&a.adUnitIds.ios&&
-        approvedRewardNames().length>0&&
-        env.ReactNativeWebView&&typeof env.ReactNativeWebView.postMessage==='function');
+      return networkConfigured()&&a?.enabled===true&&a.adUnitIds?.android&&a.adUnitIds.ios?approvedRewardNames():[];
     }
+    function hasRewardHost(){return typeof env.ReactNativeWebView?.postMessage==='function';}
     function publicSession(){
       const a=config&&config.rewardedAds||{};
+      const names=configuredRewardNames(),available=licenseAllowed&&names.length>0&&hasRewardHost();
       return {supported:launch.mode==='single',profileKey:storageProfileKey(),name:launch.name,mute:launch.mute,
         highestScore:Math.max(launch.previousHigh,launch.gameHigh),timerMinutes:launch.timerMinutes,
-        onlineScoring:scoringConfigured(),leaderboardAvailable:leaderboardAvailable(),rewardAvailable:rewardAvailable(),qaRewardPreview:false,
+        onlineScoring:scoringConfigured(),leaderboardAvailable:leaderboardAvailable(),rewardAvailable:available,qaRewardPreview:false,
         mockRewardAvailable:false,testMode:false,
-        rewardNames:rewardAvailable()||endless()&&networkConfigured()&&validAuth()&&reportingGameId()!==null?approvedRewardNames():[],rewardTimeoutSeconds:rewardTimeout()/1000,
-        rewardName:a.boosterName||'',rewardMultiplier:rewardAvailable()?a.multiplier:1,rewardSeconds:rewardAvailable()?a.durationSeconds:0,
+        // Endless caches this list at startup and checks the current host when presenting an offer.
+        rewardNames:endless()||available?names:[],rewardTimeoutSeconds:rewardTimeout()/1000,
+        rewardName:a.boosterName||'',rewardMultiplier:available?a.multiplier:1,rewardSeconds:available?a.durationSeconds:0,
         message:launch.mode!=='single'?'Unsupported game mode':approvedScoring()?'Online scoring enabled':'Local play; online scoring disabled'};
     }
     async function init(){
@@ -237,7 +240,7 @@
       if(epoch!==rewardEpoch)return {ok:false,status:'cancelled'};
       if(launch.mode!=='single')return {ok:false,status:'unsupported'};
       if(pending)return {ok:false,status:'already-pending'};
-      if(!rewardAvailable()||!approvedRewardNames().includes(kind))return {ok:false,status:'unavailable'};
+      if(!hasRewardHost()||!configuredRewardNames().includes(kind))return {ok:false,status:'unavailable'};
       return new Promise(resolve=>{
         const timeout=rewardTimeout();
         const request={id:id(),kind,resolve,deadline:now()+timeout,mock:false,timer:null};pending=request;
@@ -274,7 +277,7 @@
     let licenseEpoch=0;
     function setLicenseAllowed(value){licenseAllowed=value===true;if(!licenseAllowed){++licenseEpoch;cancelReward('license-blocked');}}
     function dispose(){disposed=true;listeners.forEach(fn=>fn());cancelReward('disposed');}
-    return {init,handle,submitScore,fetchLeaderboard,requestReward,dispose,setLicenseAllowed,getPublicSession:publicSession};
+    return {init,handle,submitScore,fetchLeaderboard,requestReward,hasRewardHost,dispose,setLicenseAllowed,getPublicSession:publicSession};
   }
   return {create,parseLaunch,safeId,nonnegative};
 });

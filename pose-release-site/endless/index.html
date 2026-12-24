@@ -58,6 +58,7 @@
     (() => {
       'use strict';
       const endlessEdition = "Last Stand at Desert Fort" === 'Last Stand at Desert Fort';
+      if (endlessEdition) window.ShellsFoundation?.setFixedSurvivalGraphics();
       const canvas = document.getElementById('unity-canvas');
       const startup = document.getElementById('startup');
       const status = document.getElementById('status');
@@ -113,6 +114,7 @@
         }
       }
       window.ThrylBridge = {
+        hasRewardHost: () => platform?.hasRewardHost?.() === true,
         call: async function (raw, target) {
           let request;
           try {
@@ -155,7 +157,7 @@
           /\.(?:data(?:\.unityweb)?|bundle)$/i.test(url) ? "must-revalidate" : "no-store",
         companyName: "DefaultCompany",
         productName: "Last Stand at Desert Fort",
-        productVersion: "1.0.0",
+        productVersion: "1.2.0",
         devicePixelRatio: window.ShellsFoundation ? window.ShellsFoundation.canvasDevicePixelRatio() : Math.min(window.devicePixelRatio || 1, 2),
         showBanner: function (message, type) {
           if (type === 'error' && licenseAllowed && !contextLost)

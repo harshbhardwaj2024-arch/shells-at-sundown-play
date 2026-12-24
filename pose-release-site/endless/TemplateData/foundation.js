@@ -15,6 +15,7 @@
     ? Math.max(0.75, Math.min(requestedDpr, 3)) : null;
   const activePointers = new Set();
   let graphicsPreset = readGraphicsPreset();
+  let fixedSurvivalGraphics = false;
   let unityModule;
   let pixelRatioQuery;
   let subscriptions = [];
@@ -56,12 +57,16 @@
 
   function canvasDevicePixelRatio() {
     const nativeDpr = window.devicePixelRatio || 1;
-    if (explicitDprCap !== null) return Math.min(nativeDpr, explicitDprCap);
+    if (!fixedSurvivalGraphics && explicitDprCap !== null) return Math.min(nativeDpr, explicitDprCap);
     const box = canvas.getBoundingClientRect();
     const width = Math.max(1, box.width);
     const height = Math.max(1, box.height);
-    const budgetDpr = Math.sqrt(presetPixelBudgets[graphicsPreset] / (width * height));
-    return Math.min(nativeDpr, presetDprCaps[graphicsPreset],
+    // With 100% scene scale, these limits put the actual scene pixel load
+    // between the old Potato (75%) and Default (90%) render-scale profiles.
+    const budget = fixedSurvivalGraphics ? 2073600 : presetPixelBudgets[graphicsPreset];
+    const cap = fixedSurvivalGraphics ? 1.15 : presetDprCaps[graphicsPreset];
+    const budgetDpr = Math.sqrt(budget / (width * height));
+    return Math.min(nativeDpr, cap,
       Math.floor(width * budgetDpr) / width, Math.floor(height * budgetDpr) / height);
   }
 
@@ -71,6 +76,11 @@
   }
 
   function setGraphicsPreset(preset, module) {
+    if (fixedSurvivalGraphics) {
+      if (module) unityModule = module;
+      refreshCanvasResolution();
+      return;
+    }
     if (!Number.isInteger(preset) || preset < 0 || preset >= presetDprCaps.length) return;
     if (module) unityModule = module;
     graphicsPreset = preset;
@@ -301,6 +311,11 @@
     disconnect,
     getGraphicsPreset: () => graphicsPreset,
     setGraphicsPreset,
+    setFixedSurvivalGraphics() {
+      fixedSurvivalGraphics = true;
+      graphicsPreset = defaultGraphicsPreset;
+      refreshCanvasResolution();
+    },
     canvasDevicePixelRatio,
     isInterrupted: () => interrupted,
     isHostMuted: () => hostMuted,

@@ -41,6 +41,6 @@
     "networkGraceSeconds": 120,
     "retryAttempts": 3,
     "development": false,
-    "gameVersion": "1.0.0"
+    "gameVersion": "1.2.0"
   }
 }
